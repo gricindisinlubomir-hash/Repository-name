@@ -59,7 +59,7 @@ if(q.get('player')){
   let d=JSON.parse(m.toString());
   if(!players[d.id])players[d.id]={name:d.name,pos:0,color:colors[Object.keys(players).length%colors.length]};
   let p=players[d.id];p.name=d.name;
-  if(state=='race'&&d.vol>15)p.pos=Math.min(100,p.pos+Math.pow((d.vol-10)/90,1.5)*1.1);
+  if(state=='race'&&d.vol>15)p.pos=Math.min(100,p.pos+Math.pow((d.vol-10)/90,1.5)*0.4);
   if(state=='race'&&p.pos>=100){state='done';document.getElementById('winner').textContent='🏆 Победил '+p.name+'! 🎉'}
   draw();
  });
