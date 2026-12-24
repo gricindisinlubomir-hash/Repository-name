@@ -23,10 +23,9 @@ const client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
 const colors=['#ff4757','#ffa502','#2ed573','#1e90ff','#eccc68','#ff6b81','#7bed9f','#70a1ff','#5352ed','#ff7f50'];
 const topic='loudrace/'+room;
 if(q.get('player')){
- document.getElementById('app').innerHTML='<p style="font-size:24px">Напиши имя и жми старт</p><input id="n" placeholder="Твоё имя"><br><button id="b" onclick="go()">🎤 СТАРТ</button><div id="score">0</div><p style="font-size:24px">Жди отсчёта на ноутбуке, потом кричи!</p>';
- const id=Math.random().toString(36).slice(2);let started=false;
+ document.getElementById('app').innerHTML='<p style="font-size:24px">Напиши имя и жми старт</p><input id="n" placeholder="Твоё имя"><br><button onclick="go()">🎤 СТАРТ</button><div id="score">0</div><p style="font-size:24px">Жди отсчёта на ноутбуке, потом кричи!</p>';
+ const id=Math.random().toString(36).slice(2);
  window.go=async()=>{
-  if(started)return;started=true;document.getElementById('b').textContent='✅ ГОТОВ';
   const name=document.getElementById('n').value.trim()||'Гость';
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
   const ctx=new AudioContext(),an=ctx.createAnalyser();
@@ -42,7 +41,7 @@ if(q.get('player')){
  };
 }else{
  const link=location.href.split('?')[0]+'?player=1&room='+room;
- document.getElementById('app').innerHTML='<img width="200" style="background:#fff;padding:10px;border-radius:16px" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='+encodeURIComponent(link)+'"><p style="font-size:24px">Все сканируют QR, пишут имя, жмут СТАРТ на телефоне</p><div id="winner">Ждём игроков...</div><button onclick="startRace()">▶️ СТАРТ ГОНКИ</button><button onclick="resetGame()">🔄 Новая гонка</button><div id="tracks"></div>';
+ document.getElementById('app').innerHTML='<img width="200" style="background:#fff;padding:10px;border-radius:16px" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='+encodeURIComponent(link)+'"><p style="font-size:24px">Все сканируют QR, пишут имя, жмут СТАРТ на телефоне</p><div id="winner">Ждём игроков...</div><button id="startBtn" onclick="startRace()">▶️ СТАРТ ГОНКИ</button><button onclick="resetGame()">🔄 Новая гонка</button><div id="tracks"></div>';
  let players={},state='wait';
  window.resetGame=()=>{Object.values(players).forEach(p=>p.pos=0);state='wait';document.getElementById('winner').textContent='Ждём игроков...';draw()};
  window.startRace=()=>{
@@ -57,11 +56,10 @@ if(q.get('player')){
  }
  client.on('connect',()=>client.subscribe(topic));
  client.on('message',(t,m)=>{
-  let d=JSON.parse(m.toString()),now=Date.now();
-  if(!players[d.id])players[d.id]={name:d.name,pos:0,last:0,color:colors[Object.keys(players).length%colors.length]};
+  let d=JSON.parse(m.toString());
+  if(!players[d.id])players[d.id]={name:d.name,pos:0,color:colors[Object.keys(players).length%colors.length]};
   let p=players[d.id];p.name=d.name;
-  if(now-p.last<180)return;p.last=now;
-  if(state=='race'&&d.vol>15)p.pos=Math.min(100,p.pos+Math.pow((d.vol-10)/90,1.5)*0.35);
+  if(state=='race'&&d.vol>15)p.pos=Math.min(100,p.pos+Math.pow((d.vol-10)/90,1.5)*1.1);
   if(state=='race'&&p.pos>=100){state='done';document.getElementById('winner').textContent='🏆 Победил '+p.name+'! 🎉'}
   draw();
  });
