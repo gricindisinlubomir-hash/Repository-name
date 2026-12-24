@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Самый громкий гость</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<style>body{font-family:Arial;background:#14102e;color:#fff;text-align:center;margin:0;padding:20px}
+h1{font-size:44px}.bar{height:42px;margin:10px auto;width:90%;background:#333;border-radius:12px;overflow:hidden;position:relative;text-align:left}
+.fill{height:100%;width:0;transition:width .15s}.lab{position:absolute;left:12px;top:8px;font-size:22px;font-weight:bold;text-shadow:1px 1px 3px #000}
+input,button{font-size:26px;padding:14px;border-radius:12px;border:0;margin:8px}button{background:#ffcf3f;font-weight:bold}
+#score{font-size:90px;font-weight:bold;color:#ffcf3f}canvas{background:#fff;padding:10px;border-radius:16px}</style></head>
+<body><h1>🔥 САМЫЙ ГРОМКИЙ ГОСТЬ 🔥</h1><div id="app"></div>
+<script>
+const q=new URLSearchParams(location.search),room=q.get('room')||Math.floor(1000+Math.random()*9000);
+const client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+const colors=['#ff4757','#ffa502','#2ed573','#1e90ff','#eccc68','#ff6b81','#7bed9f','#70a1ff','#5352ed','#ff7f50'];
+if(q.get('player')){
+ document.getElementById('app').innerHTML='<p style="font-size:24px">Напиши имя и жми старт</p><input id="name" placeholder="Твоё имя"><br><button onclick="go()">🎤 СТАРТ</button><div id="score">0</div><p>Кричи в телефон!</p>';
+ window.go=async()=>{
+  const name=document.getElementById('name').value.trim()||'Гость';
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const ctx=new AudioContext(),an=ctx.createAnalyser();an.fftSize=1024;
+  ctx.createMediaStreamSource(stream).connect(an);
+  const data=new Uint8Array(an.fftSize);let peak=0,last=0;
+  (function loop(t){requestAnimationFrame(loop);an.getByteTimeDomainData(data);
+   let s=0;for(let i=0;i<data.length;i++){let v=(data[i]-128)/128;s+=v*v}
+   let rms=Math.sqrt(s/data.length),score=Math.min(100,Math.round(rms*260));
+   peak=Math.max(peak,score);document.getElementById('score').textContent=score;
+   if(t-last>200){last=t;client.publish('gromkiy/'+room,JSON.stringify({name,score,peak}))}
+  })(0);
+ };
+}else{
+ document.getElementById('app').innerHTML='<p style="font-size:26px">Сканируй QR и кричи в свой телефон!</p><canvas id="qr"></canvas><h2>Комната: '+room+'</h2><div id="list"></div><button onclick="location.reload()">🔄 Новая игра</button>';
+ QRCode.toCanvas(document.getElementById('qr'),location.href.split('?')[0]+'?room='+room+'&player=1',{width:300});
+ const players={};
+ client.on('connect',()=>client.subscribe('gromkiy/'+room));
+ client.on('message',(t,m)=>{try{const d=JSON.parse(m);players[d.name]=d;
+  const arr=Object.values(players).sort((a,b)=>b.peak-a.peak);
+  document.getElementById('list').innerHTML=arr.map((p,i)=>
+   '<div class="bar"><div class="fill" style="width:'+p.score+'%;background:'+colors[i%10]+'"></div><div class="lab">'+(i+1)+'. '+p.name+' — '+p.score+' (рекорд '+p.peak+')</div></div>').join('');
+ }catch(e){}});
+}
+</script></body></html>
