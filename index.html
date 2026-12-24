@@ -1,41 +1,63 @@
 <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Самый громкий гость</title>
+<title>Громкие скачки</title>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-<style>body{font-family:Arial;background:#14102e;color:#fff;text-align:center;margin:0;padding:20px}
-h1{font-size:44px}.bar{height:42px;margin:10px auto;width:90%;background:#333;border-radius:12px;overflow:hidden;position:relative;text-align:left}
-.fill{height:100%;width:0;transition:width .15s}.lab{position:absolute;left:12px;top:8px;font-size:22px;font-weight:bold;text-shadow:1px 1px 3px #000}
-input,button{font-size:26px;padding:14px;border-radius:12px;border:0;margin:8px}button{background:#ffcf3f;font-weight:bold}
-#score{font-size:90px;font-weight:bold;color:#ffcf3f}img{background:#fff;padding:10px;border-radius:16px}</style></head>
-<body><h1>🔥 САМЫЙ ГРОМКИЙ ГОСТЬ 🔥</h1><div id="app"></div>
+<style>
+body{font-family:Arial;background:#14102e;color:#fff;text-align:center;margin:0;padding:20px}
+h1{font-size:42px;margin:10px}
+input,button{font-size:26px;padding:14px;border-radius:12px;border:0;margin:8px}
+button{background:#ffcf3f;font-weight:bold;cursor:pointer}
+#score{font-size:90px;font-weight:bold;color:#ffcf3f}
+.track{position:relative;height:78px;background:#2b2452;border:3px solid #fff;border-radius:16px;margin:14px auto;width:94%;overflow:hidden;text-align:left}
+.track:before{content:"🏁";position:absolute;right:8px;top:18px;font-size:38px}
+.runner{position:absolute;top:6px;font-size:44px;transition:left .2s linear;white-space:nowrap}
+.name{position:absolute;left:12px;bottom:4px;font-size:20px;font-weight:bold}
+#winner{font-size:44px;color:#ffcf3f;font-weight:bold;min-height:55px}
+</style></head><body>
+<h1>🏇 ГРОМКИЕ СКАЧКИ 🔊</h1>
+<div id="app"></div>
 <script>
-const q=new URLSearchParams(location.search),room=q.get('room')||Math.floor(1000+Math.random()*9000);
+const q=new URLSearchParams(location.search);
+const room=q.get('room')||Math.floor(1000+Math.random()*9000);
 const client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
 const colors=['#ff4757','#ffa502','#2ed573','#1e90ff','#eccc68','#ff6b81','#7bed9f','#70a1ff','#5352ed','#ff7f50'];
+const topic='loudrace/'+room;
 if(q.get('player')){
- document.getElementById('app').innerHTML='<p style="font-size:24px">Напиши имя и жми старт</p><input id="name" placeholder="Твоё имя"><br><button onclick="go()">🎤 СТАРТ</button><div id="score">0</div><p>Кричи в телефон!</p>';
+ document.getElementById('app').innerHTML='<p style="font-size:24px">Напиши имя и жми старт</p><input id="n" placeholder="Твоё имя"><br><button onclick="go()">🎤 СТАРТ</button><div id="score">0</div><p style="font-size:24px">Кричи, твоя лошадка побежит!</p>';
+ const id=Math.random().toString(36).slice(2);
  window.go=async()=>{
-  const name=document.getElementById('name').value.trim()||'Гость';
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  const ctx=new AudioContext(),an=ctx.createAnalyser();an.fftSize=1024;
+  const name=document.getElementById('n').value.trim()||'Гость';
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const ctx=new AudioContext(),an=ctx.createAnalyser();
   ctx.createMediaStreamSource(stream).connect(an);
-  const data=new Uint8Array(an.fftSize);let peak=0,last=0;
-  (function loop(t){requestAnimationFrame(loop);an.getByteTimeDomainData(data);
-   let s=0;for(let i=0;i<data.length;i++){let v=(data[i]-128)/128;s+=v*v}
-   let rms=Math.sqrt(s/data.length),score=Math.min(100,Math.round(rms*260));
-   peak=Math.max(peak,score);document.getElementById('score').textContent=score;
-   if(t-last>200){last=t;client.publish('gromkiy/'+room,JSON.stringify({name,score,peak}))}
-  })(0);
+  const data=new Uint8Array(an.fftSize);
+  setInterval(()=>{
+   an.getByteTimeDomainData(data);
+   let s=0; for(let i=0;i<data.length;i++){let v=(data[i]-128)/128;s+=v*v}
+   let vol=Math.min(100,Math.round(Math.sqrt(s/data.length)*350));
+   document.getElementById('score').textContent=vol;
+   client.publish(topic,JSON.stringify({id,name,vol}));
+  },200);
  };
 }else{
- const url=location.href.split('?')[0]+'?room='+room+'&player=1';
- document.getElementById('app').innerHTML='<p style="font-size:26px">Сканируй QR и кричи в свой телефон!</p><img width="300" height="300" src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data='+encodeURIComponent(url)+'"><h2>Комната: '+room+'</h2><div id="list"></div><button onclick="location.reload()">🔄 Новая игра</button>';
- const players={};
- client.on('connect',()=>client.subscribe('gromkiy/'+room));
- client.on('message',(t,m)=>{try{const d=JSON.parse(m);players[d.name]=d;
-  const arr=Object.values(players).sort((a,b)=>b.peak-a.peak);
-  document.getElementById('list').innerHTML=arr.map((p,i)=>
-   '<div class="bar"><div class="fill" style="width:'+p.score+'%;background:'+colors[i%10]+'"></div><div class="lab">'+(i+1)+'. '+p.name+' — '+p.score+' (рекорд '+p.peak+')</div></div>').join('');
- }catch(e){}});
+ const link=location.href.split('?')[0]+'?player=1&room='+room;
+ document.getElementById('app').innerHTML='<img width="220" style="background:#fff;padding:10px;border-radius:16px" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='+encodeURIComponent(link)+'"><p style="font-size:24px">Сканируй QR, пиши имя и кричи. Кто первый до финиша 🏁</p><div id="winner"></div><div id="tracks"></div><button onclick="resetGame()">🔄 Новая гонка</button>';
+ let players={},finished=false;
+ window.resetGame=()=>{players={};finished=false;draw()};
+ function draw(){
+  document.getElementById('tracks').innerHTML=Object.values(players).map(p=>
+   '<div class="track"><div class="runner" style="left:calc('+p.pos+'% - '+(p.pos*0.7)+'px)">🏇</div><div class="name" style="color:'+p.color+'">'+p.name+' '+Math.floor(p.pos)+'%</div></div>'
+  ).join('');
+ }
+ client.on('connect',()=>client.subscribe(topic));
+ client.on('message',(t,m)=>{
+  if(finished)return;
+  let d=JSON.parse(m.toString());
+  if(!players[d.id])players[d.id]={name:d.name,pos:0,color:colors[Object.keys(players).length%colors.length]};
+  let p=players[d.id]; p.name=d.name;
+  if(d.vol>15)p.pos=Math.min(100,p.pos+(d.vol-10)/45);
+  if(p.pos>=100){finished=true;document.getElementById('winner').textContent='🏆 Победил '+p.name+'! 🎉'}
+  draw();
+ });
 }
 </script></body></html>
